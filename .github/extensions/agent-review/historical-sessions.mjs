@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { CopilotClient, RuntimeConnection } from "@github/copilot-sdk";
 
 import { buildSessionContext, isInternalAgentReviewPrompt } from "./session-context.mjs";
-import { managedCopilotPath } from "./managed-copilot.mjs";
+import { managedCopilotPath, stdioClientOptions } from "./managed-copilot.mjs";
 import {
     normalizedPath,
     repositoryRemotes,
@@ -48,14 +48,7 @@ export async function loadHistoricalSessionContexts(repoRoot, currentSessionId, 
     const limit = Number.isInteger(options.limit) ? options.limit : 12;
     const timeoutMs = Number.isInteger(options.timeoutMs) ? options.timeoutMs : 30_000;
     const cliPath = options.cliPath || await managedCopilotPath();
-    const client = new CopilotClient({
-        connection: RuntimeConnection.forStdio({
-            path: cliPath,
-            args: ["--server", "--stdio", "--no-auto-update"],
-        }),
-        workingDirectory: repoRoot,
-        logLevel: "error",
-    });
+    const client = new CopilotClient(stdioClientOptions(RuntimeConnection, cliPath, repoRoot));
     const contexts = [];
     const failures = [];
     let operationError;

@@ -1,4 +1,4 @@
-import { managedCopilotPath } from "./managed-copilot.mjs";
+import { managedCopilotPath, stdioClientOptions } from "./managed-copilot.mjs";
 import {
     ExplanationValidationError,
     selectedModelFromEvents,
@@ -48,12 +48,7 @@ export async function listExplanationModels(workingDirectory) {
 
 async function createClient(workingDirectory) {
     const { CopilotClient, RuntimeConnection } = await import("@github/copilot-sdk");
-    return new CopilotClient({
-        connection: RuntimeConnection.forStdio({
-            path: await managedCopilotPath(), args: ["--server", "--stdio", "--no-auto-update"],
-        }),
-        workingDirectory, logLevel: "error",
-    });
+    return new CopilotClient(stdioClientOptions(RuntimeConnection, await managedCopilotPath(), workingDirectory));
 }
 
 async function generateOnce({
