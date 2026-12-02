@@ -3,6 +3,15 @@ import { access, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 
+// SDK v2 (Copilot app 1.5+) renamed forStdio and rejects client-level workingDirectory.
+export function stdioClientOptions(RuntimeConnection, path, workingDirectory) {
+    const args = ["--server", "--stdio", "--no-auto-update"];
+    return RuntimeConnection.forSpawnedStdio
+        ? { mode: "coding-agent", runtime: RuntimeConnection.forSpawnedStdio({ path, args, workingDirectory }),
+            observability: { logLevel: "error" } }
+        : { connection: RuntimeConnection.forStdio({ path, args }), workingDirectory, logLevel: "error" };
+}
+
 export async function managedCopilotPath({
     platform = process.platform,
     execPath = process.execPath,

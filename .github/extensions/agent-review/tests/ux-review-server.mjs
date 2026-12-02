@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { currentAnnotations, ReviewState } from "../review-state.mjs";
 import { startReviewServer } from "../server.mjs";
 import { buildDiscussionVerificationPrompt, discussionPrompt, discussionSchema } from "../item-discussion.mjs";
-import { managedCopilotPath } from "../managed-copilot.mjs";
+import { managedCopilotPath, stdioClientOptions } from "../managed-copilot.mjs";
 import { generateIsolatedExplanation } from "../ai-explainer.mjs";
 import { annotationHeadings, OVERVIEW_HEADINGS, buildAnnotationPrompt, buildAnnotationVerificationPrompt, buildOverviewPrompt } from "../ai-prompts.mjs";
 import { layerSummaryPrompt, layerSummarySchema, parseLayerSummaries, validateLayerSummaries } from "../layer-summaries.mjs";
@@ -14,9 +14,7 @@ if (!repo) throw new Error("Set AGENT_REVIEW_UX_REPO to a real validation reposi
 let client;
 if (process.env.AGENT_REVIEW_UX_SDK) {
     const { CopilotClient, RuntimeConnection } = await import(pathToFileURL(process.env.AGENT_REVIEW_UX_SDK).href);
-    client = new CopilotClient({ workingDirectory: repo, logLevel: "error",
-        connection: RuntimeConnection.forStdio({ path: await managedCopilotPath(),
-            args: ["--server", "--stdio", "--no-auto-update"] }) });
+    client = new CopilotClient(stdioClientOptions(RuntimeConnection, await managedCopilotPath(), repo));
     await client.start();
 }
 const state = new ReviewState(repo, { baseRef: "HEAD", readWorktreeFingerprint: null,
