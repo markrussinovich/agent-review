@@ -7,7 +7,19 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { managedCopilotPath } from "../managed-copilot.mjs";
+import { managedCopilotPath, stdioClientOptions } from "../managed-copilot.mjs";
+
+test("stdio client options follow the host SDK's connection API", () => {
+    const args = ["--server", "--stdio", "--no-auto-update"];
+    assert.deepEqual(stdioClientOptions({ forSpawnedStdio: (options) => options }, "/cli/copilot", "/repo"), {
+        mode: "coding-agent",
+        runtime: { path: "/cli/copilot", args, workingDirectory: "/repo" },
+        observability: { logLevel: "error" },
+    });
+    assert.deepEqual(stdioClientOptions({ forStdio: (options) => options }, "/cli/copilot", "/repo"), {
+        connection: { path: "/cli/copilot", args }, workingDirectory: "/repo", logLevel: "error",
+    });
+});
 
 async function fixture(t) {
     const home = await mkdtemp(join(tmpdir(), "agent-review-cli-test-"));
@@ -216,6 +228,7 @@ test("historical lookup and AI explanations report discovery errors before start
     const resolver = new URL("../managed-copilot.mjs", import.meta.url).href;
     const missingInstallation = dataModule(`
         import { managedCopilotPath } from ${JSON.stringify(resolver)};
+        export { stdioClientOptions } from ${JSON.stringify(resolver)};
         export const managedCopilotPathForTest = () => managedCopilotPath({
             platform: "win32", execPath: "C:\\\\node.exe", env: {},
         });

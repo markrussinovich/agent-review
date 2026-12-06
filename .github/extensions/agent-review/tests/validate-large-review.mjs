@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { ReviewState } from "../review-state.mjs";
 import { buildReviewPrompt, reviewResponseSchema, validateReviewResponse, runReview } from "../review-pipeline.mjs";
 import { repositoryRuleSources } from "../review-contracts.mjs";
-import { managedCopilotPath } from "../managed-copilot.mjs";
+import { managedCopilotPath, stdioClientOptions } from "../managed-copilot.mjs";
 
 const repo = process.env.AGENT_REVIEW_LARGE_REPO;
 const sdk = process.env.AGENT_REVIEW_SDK_MODULE;
@@ -13,10 +13,7 @@ const output = process.env.AGENT_REVIEW_VALIDATION_OUTPUT;
 if (!repo || !sdk || !output) throw new Error("Set AGENT_REVIEW_LARGE_REPO, AGENT_REVIEW_SDK_MODULE, and AGENT_REVIEW_VALIDATION_OUTPUT.");
 const { CopilotClient, RuntimeConnection } = await import(pathToFileURL(resolve(sdk)).href);
 await mkdir(output, { recursive: true });
-const client = new CopilotClient({
-    connection: RuntimeConnection.forStdio({ path: await managedCopilotPath(), args: ["--server", "--stdio", "--no-auto-update"] }),
-    workingDirectory: repo, logLevel: "error",
-});
+const client = new CopilotClient(stdioClientOptions(RuntimeConnection, await managedCopilotPath(), repo));
 let state;
 try {
     await client.start();
