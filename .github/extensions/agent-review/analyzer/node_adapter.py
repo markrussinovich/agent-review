@@ -39,6 +39,15 @@ def _texts(files: dict[str, bytes]) -> dict[str, str]:
             for path, value in files.items()}
 
 
+def _compiler_inputs(files: dict[str, bytes]) -> dict[str, bytes]:
+    """Drop binary assets the compiler never reads; checked-in media can push the
+    JSON request past V8's maximum string length. Sources and any text file a
+    config may reference (extends, references) are kept."""
+    return {path: value for path, value in files.items()
+            if PurePosixPath(path.replace("\\", "/")).suffix.lower() in EXTENSIONS
+            or not (isinstance(value, bytes) and b"\0" in value)}
+
+
 class NodeAdapter:
     """Each graph scan starts a fresh CLI; fact caching never persists across reviews."""
 
@@ -127,7 +136,8 @@ class NodeAdapter:
             if (pure := _reviewed_path(path)) and pure.suffix.lower() in EXTENSIONS
         })
         facts = self._invoke("node-compiler.mjs", {
-            "baseline": _texts(snapshot.baseline), "current": _texts(snapshot.current),
+            "baseline": _texts(_compiler_inputs(snapshot.baseline)),
+            "current": _texts(_compiler_inputs(snapshot.current)),
             "use_cache": snapshot.use_cache,
             "include_cache_stats": True,
         }, on_wait=lambda elapsed: progress(

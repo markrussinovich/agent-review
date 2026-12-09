@@ -272,6 +272,31 @@ class NodeAdapterTests(unittest.TestCase):
         self.assertIs(payload["use_cache"], False)
         self.assertIs(payload["include_cache_stats"], True)
 
+    def test_compiler_payload_drops_binary_assets_but_keeps_text_and_sources(self):
+        adapter = NodeAdapter()
+        current = {"app.ts": b"export const nul = '\x00';", "tsconfig.json": b'{"extends": "./base.jsonc"}',
+                   "base.jsonc": b"{}", "README.md": b"# demo", "docs/demo.mp4": b"\x00\x01" * 1024,
+                   "public/logo.png": b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}
+        with patch.object(adapter, "_invoke", return_value={}) as invoke:
+            adapter.scan(snapshot(current=current), ReviewModel({}), {}, lambda *_: None)
+        payload = invoke.call_args.args[1]
+        self.assertEqual(set(payload["current"]), {"app.ts", "tsconfig.json", "base.jsonc", "README.md"})
+        self.assertIn("\x00", payload["current"]["app.ts"])
+
+    def test_extended_config_with_any_suffix_still_resolves_path_aliases(self):
+        current = {
+            "tsconfig.json": b'{"extends": "./base.jsonc", "include": ["src", "lib"]}',
+            "base.jsonc": b'{\n  // aliases live in the shared config\n  "compilerOptions": {"module": "esnext", '
+                          b'"moduleResolution": "bundler", "baseUrl": ".", "paths": {"@lib/*": ["lib/*"]}}\n}',
+            "lib/util.ts": b"export function helper() { return 1; }",
+            "src/app.ts": b'import { helper } from "@lib/util"; export function run() { return helper(); }',
+            "docs/demo.mp4": b"\x00\x01" * 1024,
+        }
+        model = ReviewModel({})
+        NODE_ADAPTER.scan(snapshot(current=current), model, {}, lambda *_: None)
+        self.assertEqual({"imports", "calls"} - {edge["kind"] for edge in model.edges}, set(), model.warnings)
+        self.assertFalse([warning for warning in model.warnings if "base.jsonc" in warning or "@lib/util" in warning])
+
     def test_coverage_delegate_receives_historical_snapshot_text_and_repository(self):
         adapter = NodeAdapter()
         expected = {"available": False, "files": [], "changed_lines": {}}
