@@ -297,6 +297,44 @@ class NodeAdapterTests(unittest.TestCase):
         self.assertEqual({"imports", "calls"} - {edge["kind"] for edge in model.edges}, set(), model.warnings)
         self.assertFalse([warning for warning in model.warnings if "base.jsonc" in warning or "@lib/util" in warning])
 
+    def test_compiler_payload_preserves_nul_in_json_and_all_source_suffixes_on_both_sides(self):
+        adapter = NodeAdapter()
+        sources = {f"src/file{suffix}": b"// \x00\r\nexport {};"
+                   for suffix in (".ts", ".d.ts", ".mts", ".cts", ".d.mts", ".d.cts",
+                                  ".js", ".jsx", ".tsx", ".mjs", ".cjs")}
+        current = {**sources, "data.json": b'["\x00"]', "binary.bin": b"\x00\x01",
+                   "late.bin": b"x" * 8001 + b"\x00", "README": b"plain\r\ntext"}
+        with patch.object(adapter, "_invoke", return_value={}) as invoke:
+            adapter.scan(snapshot(current, current), ReviewModel({}), {}, lambda *_: None)
+        payload = invoke.call_args.args[1]
+        expected = set(current) - {"binary.bin", "late.bin"}
+        for side in ("baseline", "current"):
+            self.assertEqual(set(payload[side]), expected)
+            self.assertEqual(payload[side]["data.json"], '["\x00"]')
+
+    def test_nul_in_inherited_config_comments_preserves_resolved_edges(self):
+        for name, prefix in (("base.jsonc", b"// \x00\r\n"),
+                             ("base.json5", b"\xef\xbb\xbf /* \x00 */\r\n"),
+                             ("tsconfig.base", b" \t"),
+                             ("base", b"/* \x00 */\n"),
+                             ("spaced.config", b" " * 8001 + b"// \x00\n"),
+                             ("unicode.config", "\u00a0// \x00\n".encode())):
+            with self.subTest(name=name):
+                current = {
+                    "tsconfig.json": encode({"extends": f"./{name}", "files": ["app.ts", "lib/util.d.ts"]}),
+                    name: prefix + b'{/* \x00 */"compilerOptions":{"module":"esnext","moduleResolution":"bundler",'
+                                   b'"baseUrl":".","paths":{"@lib/*":["lib/*"]}}}',
+                    "lib/util.d.ts": b"// \x00\r\nexport declare function helper(): number;",
+                    "app.ts": b'import {helper} from "@lib/util"; export function run(){return helper()}',
+                    "demo.mp4": b"\x00\x01" * 1024,
+                }
+                model = ReviewModel({})
+                NODE_ADAPTER.scan(snapshot(current, current, use_cache=False), model, {}, lambda *_: None)
+                self.assertEqual(model.warnings, [])
+                for kind in ("imports", "calls"):
+                    self.assertTrue(any(edge["kind"] == kind and edge["change"] == "unchanged"
+                                        for edge in model.edges), model.edges)
+
     def test_coverage_delegate_receives_historical_snapshot_text_and_repository(self):
         adapter = NodeAdapter()
         expected = {"available": False, "files": [], "changed_lines": {}}

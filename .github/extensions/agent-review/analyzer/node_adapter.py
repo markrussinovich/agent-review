@@ -40,12 +40,21 @@ def _texts(files: dict[str, bytes]) -> dict[str, str]:
 
 
 def _compiler_inputs(files: dict[str, bytes]) -> dict[str, bytes]:
-    """Drop binary assets the compiler never reads; checked-in media can push the
-    JSON request past V8's maximum string length. Sources and any text file a
-    config may reference (extends, references) are kept."""
-    return {path: value for path, value in files.items()
-            if PurePosixPath(path.replace("\\", "/")).suffix.lower() in EXTENSIONS
-            or not (isinstance(value, bytes) and b"\0" in value)}
+    """Drop NUL-bearing assets, but keep sources, JSON and possible configs.
+
+    An inherited config can have any suffix, and NUL is legal in its comments.
+    Inspect only a bounded prefix for an object or comment, conservatively keeping
+    files whose prefix is whitespace or cannot be decoded.
+    """
+    result = {}
+    for path, value in files.items():
+        suffix = PurePosixPath(path.replace("\\", "/")).suffix.lower()
+        if suffix not in EXTENSIONS and suffix != ".json" and isinstance(value, bytes) and b"\0" in value:
+            prefix = value[:8000].decode("utf-8-sig", errors="ignore").lstrip()
+            if prefix and not prefix.startswith(("{", "/")):
+                continue
+        result[path] = value
+    return result
 
 
 class NodeAdapter:
