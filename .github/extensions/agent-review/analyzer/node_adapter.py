@@ -39,6 +39,24 @@ def _texts(files: dict[str, bytes]) -> dict[str, str]:
             for path, value in files.items()}
 
 
+def _compiler_inputs(files: dict[str, bytes]) -> dict[str, bytes]:
+    """Drop NUL-bearing assets, but keep sources, JSON and possible configs.
+
+    An inherited config can have any suffix, and NUL is legal in its comments.
+    Inspect only a bounded prefix for an object or comment, conservatively keeping
+    files whose prefix is whitespace or cannot be decoded.
+    """
+    result = {}
+    for path, value in files.items():
+        suffix = PurePosixPath(path.replace("\\", "/")).suffix.lower()
+        if suffix not in EXTENSIONS and suffix != ".json" and isinstance(value, bytes) and b"\0" in value:
+            prefix = value[:8000].decode("utf-8-sig", errors="ignore").lstrip()
+            if prefix and not prefix.startswith(("{", "/")):
+                continue
+        result[path] = value
+    return result
+
+
 class NodeAdapter:
     """Each graph scan starts a fresh CLI; fact caching never persists across reviews."""
 
@@ -127,7 +145,8 @@ class NodeAdapter:
             if (pure := _reviewed_path(path)) and pure.suffix.lower() in EXTENSIONS
         })
         facts = self._invoke("node-compiler.mjs", {
-            "baseline": _texts(snapshot.baseline), "current": _texts(snapshot.current),
+            "baseline": _texts(_compiler_inputs(snapshot.baseline)),
+            "current": _texts(_compiler_inputs(snapshot.current)),
             "use_cache": snapshot.use_cache,
             "include_cache_stats": True,
         }, on_wait=lambda elapsed: progress(
