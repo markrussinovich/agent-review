@@ -1372,6 +1372,12 @@ manifests, local imports, re-exports, and compiler configuration contribute
 structural evidence; unresolved or dynamic relationships are not proof of a
 runtime dependency.
 
+The compiler request omits NUL-bearing assets, while retaining JS/TS sources,
+JSON, and possible inherited configs regardless of suffix (including NUL in
+config comments). Config detection inspects at most 8,000 bytes and is
+conservative, not a general binary classifier or payload size limit. Large
+remaining text inputs can still exceed Node's string or runtime limits.
+
 Node parser and symbol facts are cached by compiler fingerprint, saved path, and
 source content. A process-local LRU retains up to 256 entries / 16 MiB, while
 cross-review facts persist under `AGENT_REVIEW_CACHE_DIR/node-facts` (or the
